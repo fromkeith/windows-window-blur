@@ -218,6 +218,10 @@ pane0=850,426,860,540
 
 Delete the file to return to first-run defaults (Medium blur, Frost glass). The "Start with Windows" option is stored separately in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 
+## Credits
+
+Built with **DeepSeek V4.1**.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
