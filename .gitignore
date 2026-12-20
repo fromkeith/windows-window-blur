@@ -1,0 +1,8 @@
+build/
+dist/
+*.user
+*.suo
+*.vcxproj*
+.vs/
+out/
+__pycache__/

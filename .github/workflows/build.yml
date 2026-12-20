@@ -1,0 +1,93 @@
+name: Build and Release
+
+on:
+  push:
+    branches:
+      - master
+      - main
+    tags:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Windows x64 release
+    runs-on: windows-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Configure, build and stage
+        shell: pwsh
+        run: ./build.ps1
+
+      - name: Verify executable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = 'dist\ScreenBlur.exe'
+          if (-not (Test-Path $exe)) {
+            throw "Build did not produce $exe"
+          }
+          $item = Get-Item $exe
+          $info = $item.VersionInfo
+          Write-Host "Built $($info.ProductName) $($info.FileVersion) ($($item.Length) bytes)"
+          Get-FileHash $exe -Algorithm SHA256 | Format-List
+
+      - name: Package release zip
+        id: package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $isTag = "${{ github.ref_type }}" -eq 'tag'
+          $zipName = if ($isTag) {
+            "ScreenBlur-${{ github.ref_name }}-windows-x64.zip"
+          } else {
+            "ScreenBlur-windows-x64.zip"
+          }
+
+          $stage = Join-Path $env:RUNNER_TEMP 'ScreenBlur-package'
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $stage
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item 'dist\ScreenBlur.exe' $stage
+          Copy-Item 'README.md' $stage
+          Copy-Item 'LICENSE' $stage
+
+          $zipPath = Join-Path 'dist' $zipName
+          Remove-Item -Force -ErrorAction SilentlyContinue $zipPath
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zipPath -CompressionLevel Optimal
+          if (-not (Test-Path $zipPath)) {
+            throw "Packaging did not produce $zipPath"
+          }
+
+          "zip_name=$zipName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "zip_path=$zipPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Packaged $zipPath"
+          Get-FileHash $zipPath -Algorithm SHA256 | Format-List
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScreenBlur-windows-x64
+          path: ${{ steps.package.outputs.zip_path }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.package.outputs.zip_path }}
+          fail_on_unmatched_files: true
+          generate_release_notes: true
