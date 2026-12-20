@@ -152,7 +152,7 @@ The CMake project uses the Visual Studio 17 2022 generator (`-A x64`) and links 
 
 ### Releases and GitHub Actions
 
-`.github/workflows/build.yml` builds a Release executable on `windows-latest` for every push to `master`/`main`, every pull request, and manual `workflow_dispatch` runs. Each build uploads a `ScreenBlur-windows-x64.zip` artifact containing `ScreenBlur.exe`, `README.md` and `LICENSE`.
+`.github/workflows/build.yml` builds a Release executable on `windows-latest` for every push to `master`/`main`, every pull request, and manual `workflow_dispatch` runs. The **build job** has `contents: read` only and uploads a `ScreenBlur-windows-x64.zip` artifact containing `ScreenBlur.exe`, `README.md` and `LICENSE`.
 
 To publish a GitHub Release, push a version tag:
 
@@ -161,7 +161,9 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-A tag matching `v*` runs the same build and attaches `ScreenBlur-v1.0.0-windows-x64.zip` to a GitHub Release with generated release notes.
+A tag matching `v*` also runs a separate **release job** on `ubuntu-latest`. That job is the only one with `contents: write`; it contains just two steps — download the build artifact and publish it with `softprops/action-gh-release` — and the write token is passed only to the publish step. Repository code, `build.ps1` and the PowerShell build steps never execute in that job or receive a write-capable token. The release gets `ScreenBlur-v1.0.0-windows-x64.zip` and generated release notes.
+
+GitHub Actions permissions are scoped per job, not per step inside a job, so splitting publishing into its own job is the narrowest way to grant release rights with the built-in `GITHUB_TOKEN`.
 
 ### Project layout
 

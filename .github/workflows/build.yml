@@ -19,10 +19,10 @@ concurrency:
 
 jobs:
   build:
-    name: Windows x64 release
+    name: Build Windows x64
     runs-on: windows-latest
     permissions:
-      contents: write
+      contents: read
 
     steps:
       - name: Check out repository
@@ -84,10 +84,28 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # Publishing is a separate job so repository code and build scripts never run
+  # with a write-capable token. This job only downloads the artifact produced by
+  # the read-only build job and hands it to the release action.
+  release:
+    name: Publish GitHub Release
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download release archive
+        uses: actions/download-artifact@v4
+        with:
+          name: ScreenBlur-windows-x64
+          path: release
+
       - name: Publish GitHub Release
-        if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ steps.package.outputs.zip_path }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+          files: release/*.zip
           fail_on_unmatched_files: true
           generate_release_notes: true
